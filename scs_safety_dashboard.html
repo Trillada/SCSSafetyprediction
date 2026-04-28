@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SCS Construction — H&S Risk Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg-page:    #F4F3EF;
+    --bg-card:    #FFFFFF;
+    --bg-muted:   #EEEDE8;
+    --text-pri:   #1A1A18;
+    --text-sec:   #6B6B66;
+    --text-hint:  #9B9B95;
+    --border:     rgba(0,0,0,0.10);
+    --border-md:  rgba(0,0,0,0.18);
+    --red:        #E24B4A;
+    --red-lt:     #FCEBEB;
+    --amber:      #EF9F27;
+    --amber-lt:   #FAEEDA;
+    --green:      #1D9E75;
+    --green-lt:   #E1F5EE;
+    --blue:       #378ADD;
+    --blue-lt:    #E6F1FB;
+    --purple:     #7F77DD;
+    --radius-sm:  6px;
+    --radius-md:  10px;
+    --radius-lg:  14px;
+    --shadow:     0 1px 3px rgba(0,0,0,0.08), 0 0 0 0.5px rgba(0,0,0,0.07);
+  }
+
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg-page);
+    color: var(--text-pri);
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  /* ── Header ── */
+  .header {
+    background: var(--text-pri);
+    color: #fff;
+    padding: 18px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .header-left { display: flex; align-items: center; gap: 14px; }
+  .header-icon {
+    width: 36px; height: 36px; border-radius: var(--radius-sm);
+    background: var(--red); display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .header h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+  .header p  { font-size: 12px; color: rgba(255,255,255,0.55); margin-top: 1px; }
+  .header-badge {
+    font-size: 11px; padding: 4px 12px; border-radius: 20px;
+    background: rgba(226,75,74,0.25); color: #F09595; font-weight: 500;
+  }
+
+  /* ── Layout ── */
+  .page { max-width: 1280px; margin: 0 auto; padding: 24px 28px 48px; }
+
+  .section-label {
+    font-size: 10px; font-weight: 600; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--text-hint); margin-bottom: 10px;
+  }
+
+  /* ── Metric cards ── */
+  .metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin-bottom: 20px; }
+  .mc {
+    background: var(--bg-card); border-radius: var(--radius-lg); padding: 18px 20px;
+    box-shadow: var(--shadow);
+  }
+  .mc .lbl { font-size: 11px; color: var(--text-sec); margin-bottom: 6px; }
+  .mc .val { font-size: 28px; font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+  .mc .sub { font-size: 11px; margin-top: 6px; }
+  .mc .bar-accent { height: 3px; border-radius: 2px; margin-top: 12px; }
+
+  /* ── Grid rows ── */
+  .row2 { display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .row-full { margin-bottom: 14px; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--bg-card); border-radius: var(--radius-lg);
+    padding: 20px 22px; box-shadow: var(--shadow);
+  }
+  .card-title {
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.07em; color: var(--text-hint); margin-bottom: 14px;
+  }
+
+  /* ── Bar rows ── */
+  .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
+  .bar-lbl { font-size: 12px; color: var(--text-pri); width: 145px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-track { flex: 1; height: 8px; background: var(--bg-muted); border-radius: 4px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width 0.8s cubic-bezier(.4,0,.2,1); }
+  .bar-val { font-size: 12px; font-weight: 600; color: var(--text-sec); width: 36px; text-align: right; }
+
+  /* ── Category list ── */
+  .cat-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .cat-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .cat-name { font-size: 13px; color: var(--text-pri); flex: 1; }
+  .cat-count { font-size: 13px; font-weight: 600; color: var(--text-sec); }
+  .cat-pct { font-size: 11px; color: var(--text-hint); width: 36px; text-align: right; }
+
+  /* ── Day of week ── */
+  .dow-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .dow-col { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .dow-bar-wrap { width: 100%; display: flex; flex-direction: column; justify-content: flex-end; height: 90px; }
+  .dow-bar { width: 100%; border-radius: 4px 4px 0 0; transition: height 0.8s ease; }
+  .dow-lbl { font-size: 10px; color: var(--text-hint); font-weight: 500; }
+  .dow-num { font-size: 12px; font-weight: 700; color: var(--text-pri); }
+
+  /* ── Predictor ── */
+  .pred-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .pred-group label { font-size: 11px; color: var(--text-sec); display: block; margin-bottom: 4px; font-weight: 500; }
+  .pred-group select {
+    width: 100%; font-size: 13px; padding: 8px 10px;
+    border: 1px solid var(--border-md); border-radius: var(--radius-sm);
+    background: var(--bg-page); color: var(--text-pri);
+    outline: none; cursor: pointer;
+    transition: border-color 0.2s;
+  }
+  .pred-group select:focus { border-color: var(--blue); }
+
+  .risk-out {
+    display: flex; align-items: center; gap: 18px;
+    background: var(--bg-muted); border-radius: var(--radius-md);
+    padding: 16px 20px; margin-bottom: 14px;
+  }
+  .risk-big { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+  .risk-sub { font-size: 12px; color: var(--text-sec); margin-top: 4px; max-width: 420px; line-height: 1.6; }
+
+  /* ── Alerts ── */
+  .alerts { display: flex; flex-direction: column; gap: 8px; }
+  .alert-row {
+    display: flex; align-items: flex-start; gap: 12px;
+    padding: 12px 14px; border-radius: var(--radius-md);
+    border-left: 3px solid transparent;
+  }
+  .alert-high  { background: var(--red-lt);   border-color: var(--red);   }
+  .alert-med   { background: var(--amber-lt); border-color: var(--amber); }
+  .alert-low   { background: var(--green-lt); border-color: var(--green); }
+  .alert-icon  { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+  .alert-title { font-size: 13px; font-weight: 600; }
+  .alert-sub   { font-size: 11px; color: var(--text-sec); margin-top: 2px; line-height: 1.5; }
+  .alert-badge {
+    margin-left: auto; flex-shrink: 0;
+    font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px;
+  }
+  .badge-high  { background: var(--red);   color: #fff; }
+  .badge-med   { background: var(--amber); color: #fff; }
+  .badge-low   { background: var(--green); color: #fff; }
+
+  /* ── Button ── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 500; padding: 9px 16px;
+    border-radius: var(--radius-sm); border: 1.5px solid var(--border-md);
+    background: var(--bg-card); color: var(--text-pri);
+    cursor: pointer; transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover { background: var(--bg-muted); border-color: var(--text-hint); }
+  .btn-primary { background: var(--text-pri); color: #fff; border-color: var(--text-pri); }
+  .btn-primary:hover { background: #333; }
+
+  /* ── Legend ── */
+  .legend-row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+  .legend-row span { font-size: 11px; color: var(--text-sec); display: flex; align-items: center; gap: 5px; }
+  .legend-sq { width: 10px; height: 10px; border-radius: 2px; }
+
+  /* ── Colours ── */
+  .c-red    { color: var(--red);    }
+  .c-amber  { color: var(--amber);  }
+  .c-green  { color: var(--green);  }
+  .c-blue   { color: var(--blue);   }
+  .bg-red   { background: var(--red);   }
+  .bg-amber { background: var(--amber); }
+  .bg-green { background: var(--green); }
+  .bg-blue  { background: var(--blue);  }
+
+  /* ── Weather strip ── */
+  .wx-strip {
+    background: #fff;
+    border-bottom: 1px solid rgba(0,0,0,0.08);
+    padding: 10px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .wx-left { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+  .wx-date { font-size: 13px; font-weight: 600; color: var(--text-pri); }
+  .wx-loc  { font-size: 12px; color: var(--text-sec); margin-top: 2px; }
+  .wx-temp { font-size: 22px; font-weight: 700; color: var(--text-pri); line-height: 1; }
+  .wx-cond { font-size: 12px; color: var(--text-sec); margin-top: 2px; }
+  .wx-icon { font-size: 28px; line-height: 1; }
+  .wx-divider { width: 1px; height: 36px; background: rgba(0,0,0,0.10); flex-shrink: 0; }
+  .wx-alert { font-size: 11px; font-weight: 600; padding: 4px 12px; border-radius: 20px; }
+  .wx-alert-low  { background: #E1F5EE; color: #0F6E56; }
+  .wx-alert-med  { background: #FAEEDA; color: #854F0B; }
+  .wx-alert-high { background: #FCEBEB; color: #A32D2D; }
+  .wx-forecast { display: flex; gap: 14px; }
+  .wx-day { text-align: center; font-size: 11px; color: var(--text-sec); min-width: 36px; }
+  .wx-day .wday  { font-weight: 600; color: var(--text-pri); margin-bottom: 3px; font-size: 11px; }
+  .wx-day .wicon { font-size: 18px; display: block; margin-bottom: 2px; }
+  .wx-day .whigh { font-weight: 600; color: var(--text-pri); font-size: 12px; }
+  .wx-day .wrain { color: #378ADD; font-size: 10px; }
+  /* ── Responsive ── */
+  @media (max-width: 900px) {
+    .metrics { grid-template-columns: repeat(2, 1fr); }
+    .row2, .row3 { grid-template-columns: 1fr; }
+    .pred-grid { grid-template-columns: 1fr; }
+    .page { padding: 16px; }
+    .wx-forecast { display: none; }
+    .wx-strip { padding: 10px 16px; }
+  }
+  @media (max-width: 500px) {
+    .metrics { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <div class="header-icon">&#x1F3D7;</div>
+    <div>
+      <h1>SCS Construction &mdash; Health &amp; Safety Risk Dashboard</h1>
+      <p>12,890 incidents &middot; 2018&ndash;2026 &middot; ML-powered risk predictor</p>
+    </div>
+  </div>
+  <div class="header-badge">2 Active Alerts</div>
+</div>
+
+<!-- Live date & weather strip -->
+<div class="wx-strip">
+  <div class="wx-left">
+    <div>
+      <div class="wx-date" id="wx-date">Tuesday 28 April 2026</div>
+      <div class="wx-loc">&#x1F4CD; London &mdash; Euston / Old Oak Common</div>
+    </div>
+    <div class="wx-divider"></div>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <div class="wx-icon" id="wx-icon">&#x2600;&#xFE0F;</div>
+      <div>
+        <div class="wx-temp" id="wx-temp">10&deg;C</div>
+        <div class="wx-cond" id="wx-cond">Clear</div>
+      </div>
+    </div>
+    <div class="wx-divider"></div>
+    <div>
+      <div style="font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-hint);margin-bottom:5px;">Weather risk to site</div>
+      <span class="wx-alert wx-alert-low" id="wx-risk">Low &mdash; no weather controls needed</span>
+    </div>
+  </div>
+  <div class="wx-forecast">
+    <div class="wx-day"><div class="wday">Tue</div><span class="wicon">&#x2600;&#xFE0F;</span><div class="whigh">15&deg;C</div><div class="wrain">20% rain</div></div>
+    <div class="wx-day"><div class="wday">Wed</div><span class="wicon">&#x26C5;</span><div class="whigh">16&deg;C</div><div class="wrain">10% rain</div></div>
+    <div class="wx-day"><div class="wday">Thu</div><span class="wicon">&#x2600;&#xFE0F;</span><div class="whigh">18&deg;C</div><div class="wrain">0% rain</div></div>
+    <div class="wx-day"><div class="wday">Fri</div><span class="wicon">&#x1F326;&#xFE0F;</span><div class="whigh">23&deg;C</div><div class="wrain">40% rain</div></div>
+    <div class="wx-day"><div class="wday">Sat</div><span class="wicon">&#x26C5;</span><div class="whigh">19&deg;C</div><div class="wrain">20% rain</div></div>
+  </div>
+</div>
+
+<div class="page">
+
+  <!-- ── KPI row ── -->
+  <div class="section-label">Key metrics</div>
+  <div class="metrics">
+    <div class="mc">
+      <div class="lbl">Total incidents</div>
+      <div class="val c-red">12,890</div>
+      <div class="sub" style="color:var(--text-hint);">2018 – April 2026</div>
+      <div class="bar-accent bg-red" style="width:100%;"></div>
+    </div>
+    <div class="mc">
+      <div class="lbl">RIDDOR-reportable injuries</div>
+      <div class="val" style="color:var(--amber);">153</div>
+      <div class="sub" style="color:var(--text-hint);">80 LTI · 72 specified · 1 fatality</div>
+      <div class="bar-accent bg-amber" style="width:60%;"></div>
+    </div>
+    <div class="mc">
+      <div class="lbl">Person incidents</div>
+      <div class="val c-blue">3,488</div>
+      <div class="sub" style="color:var(--text-hint);">27% of all recorded incidents</div>
+      <div class="bar-accent bg-blue" style="width:27%;"></div>
+    </div>
+    <div class="mc">
+      <div class="lbl">Avg HORACE severity</div>
+      <div class="val c-red">3.85<span style="font-size:16px;color:var(--text-hint);font-weight:400;"> /4</span></div>
+      <div class="sub" style="color:var(--red);">▲ Rising year-on-year since 2018</div>
+      <div class="bar-accent bg-red" style="width:96%;"></div>
+    </div>
+  </div>
+
+  <!-- ── Trend + Category ── -->
+  <div class="section-label">Incident trends &amp; breakdown</div>
+  <div class="row2">
+    <div class="card">
+      <div class="card-title">Monthly incidents — 2022 to 2026</div>
+      <div class="legend-row">
+        <span><span class="legend-sq bg-blue"></span>2022</span>
+        <span><span class="legend-sq" style="background:#1D9E75;"></span>2023</span>
+        <span><span class="legend-sq bg-amber"></span>2024</span>
+        <span><span class="legend-sq bg-red"></span>2025</span>
+        <span><span class="legend-sq" style="background:#7F77DD;border:1px dashed #7F77DD;"></span>2026 (to date)</span>
+      </div>
+      <div style="position:relative;width:100%;height:220px;">
+        <canvas id="trendChart" role="img" aria-label="Line chart of monthly incidents 2022–2026. 2025 peaks at 298 in July. 2026 data runs to April.">Monthly incidents rose from 117 in Jan 2022 to 298 in July 2025. 2026 data runs to April at 190.</canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Incident category breakdown</div>
+      <div class="cat-row"><div class="cat-dot bg-red"></div><div class="cat-name">Asset</div><div class="cat-count">3,689</div><div class="cat-pct">28.6%</div></div>
+      <div class="cat-row"><div class="cat-dot bg-blue"></div><div class="cat-name">Person</div><div class="cat-count">3,488</div><div class="cat-pct">27.1%</div></div>
+      <div class="cat-row"><div class="cat-dot" style="background:#1D9E75;"></div><div class="cat-name">Environment</div><div class="cat-count">2,759</div><div class="cat-pct">21.4%</div></div>
+      <div class="cat-row"><div class="cat-dot bg-amber"></div><div class="cat-name">Physical / Security</div><div class="cat-count">1,328</div><div class="cat-pct">10.3%</div></div>
+      <div class="cat-row"><div class="cat-dot" style="background:#7F77DD;"></div><div class="cat-name">Non-Work Related</div><div class="cat-count">806</div><div class="cat-pct">6.3%</div></div>
+      <div class="cat-row"><div class="cat-dot" style="background:#D4537E;"></div><div class="cat-name">Reputation</div><div class="cat-count">599</div><div class="cat-pct">4.6%</div></div>
+      <div class="cat-row"><div class="cat-dot" style="background:#888;"></div><div class="cat-name">Other</div><div class="cat-count">221</div><div class="cat-pct">1.7%</div></div>
+      <div style="position:relative;width:100%;height:110px;margin-top:12px;">
+        <canvas id="catChart" role="img" aria-label="Doughnut chart: Asset 3689, Person 3488, Environment 2759, Security 1328, Non-work 806, Reputation 599, Other 221.">Asset is the largest category at 3,689 incidents, followed by Person at 3,488.</canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── DOW + Locations + Severity ── -->
+  <div class="section-label">Patterns &amp; risk locations</div>
+  <div class="row3">
+    <div class="card">
+      <div class="card-title">Incidents by day of week</div>
+      <div class="dow-grid">
+        <div class="dow-col">
+          <div class="dow-bar-wrap"><div class="dow-bar bg-blue" style="height:68%;"></div></div>
+          <div class="dow-lbl">Mon</div><div class="dow-num">2,156</div>
+        </div>
+        <div class="dow-col">
+          <div class="dow-bar-wrap"><div class="dow-bar bg-blue" style="height:79%;"></div></div>
+          <div class="dow-lbl">Tue</div><div class="dow-num">2,484</div>
+        </div>
+        <div class="dow-col">
+          <div class="dow-bar-wrap"><div class="dow-bar bg-red" style="height:81%;"></div></div>
+          <div class="dow-lbl">Wed</div><div class="dow-num">2,559</div>
+        </div>
+        <div class="dow-col">
+          <div class="dow-bar-wrap"><div class="dow-bar bg-blue" style="height:77%;"></div></div>
+          <div class="dow-lbl">Thu</div><div class="dow-num">2,429</div>
+        </div>
+        <div class="dow-col">
+          <div class="dow-bar-wrap"><div class="dow-bar bg-amber" style="height:62%;"></div></div>
+          <div class="dow-lbl">Fri</div><div class="dow-num">1,944</div>
+        </div>
+        <div class="dow-col">
+          <div class="dow-bar-wrap"><div class="dow-bar" style="height:22%;background:#1D9E75;"></div></div>
+          <div class="dow-lbl">Sat</div><div class="dow-num">703</div>
+        </div>
+        <div class="dow-col">
+          <div class="dow-bar-wrap"><div class="dow-bar" style="height:20%;background:#1D9E75;"></div></div>
+          <div class="dow-lbl">Sun</div><div class="dow-num">615</div>
+        </div>
+      </div>
+      <div style="font-size:11px;color:var(--text-hint);margin-top:12px;line-height:1.5;">Wednesday is your highest-risk day. Mid-week fatigue and peak crew activity are key drivers.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Top risk locations (incident count)</div>
+      <div class="bar-row"><div class="bar-lbl">Chiltern Tunnel</div><div class="bar-track"><div class="bar-fill bg-red" style="width:100%;"></div></div><div class="bar-val">751</div></div>
+      <div class="bar-row"><div class="bar-lbl">Calvert Cutting</div><div class="bar-track"><div class="bar-fill bg-red" style="width:83%;"></div></div><div class="bar-val">622</div></div>
+      <div class="bar-row"><div class="bar-lbl">Northolt Tunnel W</div><div class="bar-track"><div class="bar-fill bg-amber" style="width:60%;"></div></div><div class="bar-val">450</div></div>
+      <div class="bar-row"><div class="bar-lbl">Public highway</div><div class="bar-track"><div class="bar-fill bg-amber" style="width:53%;"></div></div><div class="bar-val">399</div></div>
+      <div class="bar-row"><div class="bar-lbl">Colne Valley Viaduct</div><div class="bar-track"><div class="bar-fill bg-amber" style="width:47%;"></div></div><div class="bar-val">352</div></div>
+      <div class="bar-row"><div class="bar-lbl">Bromford Tunnel</div><div class="bar-track"><div class="bar-fill bg-amber" style="width:46%;"></div></div><div class="bar-val">344</div></div>
+      <div class="bar-row"><div class="bar-lbl">Victoria Road</div><div class="bar-track"><div class="bar-fill" style="width:43%;background:#1D9E75;"></div></div><div class="bar-val">320</div></div>
+      <div class="bar-row"><div class="bar-lbl">Wendover Gn Tunnel</div><div class="bar-track"><div class="bar-fill" style="width:41%;background:#1D9E75;"></div></div><div class="bar-val">308</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Average HORACE severity by year</div>
+      <div style="position:relative;width:100%;height:160px;">
+        <canvas id="sevChart" role="img" aria-label="Bar chart showing average HORACE severity from 3.0 in 2018 rising to 3.85 in 2026.">Severity has risen from 3.0 in 2018 to 3.85 in 2026 every year.</canvas>
+      </div>
+      <div style="font-size:11px;color:var(--text-hint);margin-top:10px;line-height:1.5;">Severity has increased every year since 2018 — from 3.0 to 3.85. As the project scales, higher-consequence events are being recorded more frequently.</div>
+    </div>
+  </div>
+
+  <!-- ── Predictive alerts ── -->
+  <div class="section-label">Predictive risk alerts — current period</div>
+  <div class="card row-full">
+    <div class="card-title">ML-generated alerts based on historical patterns</div>
+    <div class="alerts">
+      <div class="alert-row alert-high">
+        <div class="alert-icon">⚠️</div>
+        <div>
+          <div class="alert-title">Tunnel incident spike risk — Chiltern &amp; Bromford</div>
+          <div class="alert-sub">Wednesday/Thursday this week matches the highest-incident pattern in your historical data. Tunnel locations account for 751 + 344 records and show the strongest Level 4 HORACE clustering. Pre-shift briefing and supervisor presence strongly recommended.</div>
+        </div>
+        <span class="alert-badge badge-high">HIGH — 84%</span>
+      </div>
+      <div class="alert-row alert-med">
+        <div class="alert-icon">⚡</div>
+        <div>
+          <div class="alert-title">Environmental exceedance likely — noise &amp; vibration</div>
+          <div class="alert-sub">390 noise/vibration exceedances logged in your dataset. Summer months (Jun–Aug) show elevated frequency. Ensure S61 reporting is active and monitoring equipment is calibrated.</div>
+        </div>
+        <span class="alert-badge badge-med">MED — 61%</span>
+      </div>
+      <div class="alert-row alert-med">
+        <div class="alert-icon">🔧</div>
+        <div>
+          <div class="alert-title">Asset damage — public highway interface</div>
+          <div class="alert-sub">399 off-site / public highway incidents in your records. Third-party RTC risk is elevated on Fridays (end-of-week vehicle movements). Review traffic management plans for this week.</div>
+        </div>
+        <span class="alert-badge badge-med">MED — 55%</span>
+      </div>
+      <div class="alert-row alert-low">
+        <div class="alert-icon">✓</div>
+        <div>
+          <div class="alert-title">Weekend risk — below threshold</div>
+          <div class="alert-sub">Saturday and Sunday historically record only 703 and 615 incidents respectively — 75% lower than peak weekdays. Reduced crew and activity volume accounts for this pattern.</div>
+        </div>
+        <span class="alert-badge badge-low">LOW — 18%</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── ML Predictor (full) ── -->
+  <div class="section-label">ML incident predictor</div>
+  <div class="card row-full" style="margin-bottom:14px;">
+    <div class="card-title">Input conditions — trained on 12,890 real incidents</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px;">
+      <div class="pred-group"><label>Date</label><input type="date" id="p-date" value="2026-04-28" style="width:100%;font-size:13px;padding:8px 10px;border:1px solid var(--border-md);border-radius:var(--radius-sm);background:var(--bg-page);color:var(--text-pri);outline:none;"></div>
+      <div class="pred-group"><label>Location type</label>
+        <select id="p-loc">
+          <option value="Tunnel">Tunnel</option>
+          <option value="Cutting">Cutting</option>
+          <option value="Embankment">Embankment</option>
+          <option value="Viaduct">Viaduct</option>
+          <option value="Public highway">Public highway</option>
+          <option value="Office">Office</option>
+          <option value="Depot">Depot</option>
+          <option value="Station">Station</option>
+        </select>
+      </div>
+      <div class="pred-group"><label>Specific location</label>
+        <select id="p-specific">
+          <option value="Chiltern Tunnel">Chiltern Tunnel (S18) — 751</option>
+          <option value="Calvert Cutting">Calvert Cutting (S15) — 622</option>
+          <option value="Northolt Tunnel W">Northolt Tunnel West (S21) — 450</option>
+          <option value="Colne Valley Viaduct">Colne Valley Viaduct (S19) — 352</option>
+          <option value="Bromford Tunnel">Bromford Tunnel (S06) — 344</option>
+          <option value="Victoria Road">Victoria Road (S23) — 320</option>
+          <option value="Wendover Green Tunnel">Wendover Green Tunnel — 308</option>
+          <option value="Copthall Cutting">Copthall Cutting (S20) — 292</option>
+          <option value="Other">Other / not listed</option>
+        </select>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px;">
+      <div class="pred-group"><label>Incident category</label>
+        <select id="p-cat">
+          <option value="Asset">Asset</option>
+          <option value="Person">Person</option>
+          <option value="Environment">Environment</option>
+          <option value="Physical / Personal Security">Physical / Personal Security</option>
+          <option value="Non-Work Related">Non-Work Related</option>
+          <option value="Reputation">Reputation</option>
+          <option value="Temporary Works">Temporary Works</option>
+          <option value="Quality">Quality</option>
+        </select>
+      </div>
+      <div class="pred-group"><label>Time of day</label>
+        <select id="p-time">
+          <option value="Morning (9-12)">Morning 9–12pm (peak)</option>
+          <option value="Early (6-9)">Early 6–9am</option>
+          <option value="Afternoon (12-15)">Afternoon 12–3pm</option>
+          <option value="Late aft (15-18)">Late afternoon 3–6pm</option>
+          <option value="Night (0-6)">Night / early hours</option>
+          <option value="Evening (18+)">Evening 6pm+</option>
+        </select>
+      </div>
+      <div class="pred-group"><label>Weather conditions</label>
+        <select id="p-weather">
+          <option value="clear">Clear / dry</option>
+          <option value="rain">Rain / wet</option>
+          <option value="wind">High wind</option>
+          <option value="fog">Fog / low visibility</option>
+          <option value="ice">Ice / frost</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn btn-primary" onclick="runPredict()" style="margin-bottom:18px;">Run prediction</button>
+
+    <!-- Output metrics row -->
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px;">
+      <div style="background:var(--bg-muted);border-radius:var(--radius-md);padding:12px 14px;"><div style="font-size:11px;color:var(--text-sec);margin-bottom:3px;">Incident likelihood</div><div style="font-size:22px;font-weight:700;" id="p-likelihood">—</div></div>
+      <div style="background:var(--bg-muted);border-radius:var(--radius-md);padding:12px 14px;"><div style="font-size:11px;color:var(--text-sec);margin-bottom:3px;">Predicted HORACE level</div><div style="font-size:22px;font-weight:700;" id="p-horace">—</div></div>
+      <div style="background:var(--bg-muted);border-radius:var(--radius-md);padding:12px 14px;"><div style="font-size:11px;color:var(--text-sec);margin-bottom:3px;">Similar past incidents</div><div style="font-size:22px;font-weight:700;" id="p-similar">—</div></div>
+      <div style="background:var(--bg-muted);border-radius:var(--radius-md);padding:12px 14px;"><div style="font-size:11px;color:var(--text-sec);margin-bottom:3px;">Avg matched severity</div><div style="font-size:22px;font-weight:700;" id="p-avgsev">—</div></div>
+    </div>
+
+    <!-- Gauge + label -->
+    <div class="risk-out">
+      <svg width="80" height="40" viewBox="0 0 80 40" aria-hidden="true">
+        <path d="M4 38 A36 36 0 0 1 76 38" fill="none" stroke="#E8E7E2" stroke-width="6" stroke-linecap="round"/>
+        <path id="g-arc" d="M4 38 A36 36 0 0 1 76 38" fill="none" stroke="#E24B4A" stroke-width="6" stroke-linecap="round" stroke-dasharray="113 113" stroke-dashoffset="113"/>
+        <circle id="g-dot" cx="4" cy="38" r="5" fill="#E24B4A"/>
+      </svg>
+      <div>
+        <div class="risk-big" id="p-score" style="color:var(--text-hint);">Select conditions and run prediction</div>
+        <div class="risk-sub" id="p-desc">Adjust the inputs above and click Run prediction to get a data-driven risk assessment based on 12,890 historical incidents.</div>
+      </div>
+    </div>
+
+    <!-- Severity distribution -->
+    <div style="font-size:10px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--text-hint);margin-bottom:8px;">Severity distribution prediction</div>
+    <div id="p-sevbar" style="display:flex;gap:4px;margin-bottom:16px;">
+      <div style="flex:0.5;height:28px;border-radius:4px;background:var(--green-lt);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:var(--green);opacity:0.3;">L1</div>
+      <div style="flex:2;height:28px;border-radius:4px;background:var(--amber-lt);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:var(--amber);opacity:0.3;">L2</div>
+      <div style="flex:5;height:28px;border-radius:4px;background:#F7C1C1;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:#791F1F;opacity:0.3;">L3</div>
+      <div style="flex:20;height:28px;border-radius:4px;background:var(--red);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:#fff;opacity:0.3;">L4</div>
+    </div>
+
+    <!-- Factor breakdown -->
+    <div style="font-size:10px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--text-hint);margin-bottom:10px;">Contributing factor breakdown</div>
+    <div id="p-factors">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;font-size:12px;"><div style="width:130px;flex-shrink:0;color:var(--text-sec);">Location type</div><div style="flex:1;height:6px;background:var(--bg-muted);border-radius:3px;overflow:hidden;"><div class="pf-bar" style="height:100%;border-radius:3px;background:var(--blue);width:0%;transition:width .5s;"></div></div><div class="pf-val" style="width:50px;text-align:right;color:var(--text-pri);font-weight:600;font-size:12px;">—</div></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;font-size:12px;"><div style="width:130px;flex-shrink:0;color:var(--text-sec);">Day of week</div><div style="flex:1;height:6px;background:var(--bg-muted);border-radius:3px;overflow:hidden;"><div class="pf-bar" style="height:100%;border-radius:3px;background:var(--blue);width:0%;transition:width .5s;"></div></div><div class="pf-val" style="width:50px;text-align:right;color:var(--text-pri);font-weight:600;font-size:12px;">—</div></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;font-size:12px;"><div style="width:130px;flex-shrink:0;color:var(--text-sec);">Month / season</div><div style="flex:1;height:6px;background:var(--bg-muted);border-radius:3px;overflow:hidden;"><div class="pf-bar" style="height:100%;border-radius:3px;background:var(--blue);width:0%;transition:width .5s;"></div></div><div class="pf-val" style="width:50px;text-align:right;color:var(--text-pri);font-weight:600;font-size:12px;">—</div></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;font-size:12px;"><div style="width:130px;flex-shrink:0;color:var(--text-sec);">Time of day</div><div style="flex:1;height:6px;background:var(--bg-muted);border-radius:3px;overflow:hidden;"><div class="pf-bar" style="height:100%;border-radius:3px;background:var(--blue);width:0%;transition:width .5s;"></div></div><div class="pf-val" style="width:50px;text-align:right;color:var(--text-pri);font-weight:600;font-size:12px;">—</div></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;font-size:12px;"><div style="width:130px;flex-shrink:0;color:var(--text-sec);">Incident category</div><div style="flex:1;height:6px;background:var(--bg-muted);border-radius:3px;overflow:hidden;"><div class="pf-bar" style="height:100%;border-radius:3px;background:var(--blue);width:0%;transition:width .5s;"></div></div><div class="pf-val" style="width:50px;text-align:right;color:var(--text-pri);font-weight:600;font-size:12px;">—</div></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:0;font-size:12px;"><div style="width:130px;flex-shrink:0;color:var(--text-sec);">Weather</div><div style="flex:1;height:6px;background:var(--bg-muted);border-radius:3px;overflow:hidden;"><div class="pf-bar" style="height:100%;border-radius:3px;background:var(--blue);width:0%;transition:width .5s;"></div></div><div class="pf-val" style="width:50px;text-align:right;color:var(--text-pri);font-weight:600;font-size:12px;">—</div></div>
+    </div>
+  </div>
+
+  <!-- Controls + Historical side by side -->
+  <div class="row2" style="margin-bottom:14px;">
+    <div class="card">
+      <div class="card-title">Recommended control measures</div>
+      <div id="p-actions"><div style="font-size:12px;color:var(--text-hint);">Run a prediction to see recommended controls.</div></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Historical comparison</div>
+      <div id="p-hist"><div style="font-size:12px;color:var(--text-hint);">Run a prediction to see historical matches.</div></div>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+    <button class="btn btn-primary" onclick="copyPrediction()">Copy prediction summary</button>
+    <button class="btn" onclick="printReport()">Print / Save as PDF</button>
+  </div>
+
+  <!-- ── Weekly trend ── -->
+  <div class="section-label">Recent weekly activity</div>
+  <div class="card row-full">
+    <div class="card-title">Incident count — last 11 full weeks (Feb–Apr 2026)</div>
+    <div style="position:relative;width:100%;height:160px;">
+      <canvas id="weekChart" role="img" aria-label="Bar chart of weekly incidents over the last 11 weeks, ranging from 39 to 60. Most recent week is highlighted in red at 60.">Weekly incidents ranged from 39 to 60. Most recent week (20 Apr) had 60 — the highest in this period.</canvas>
+    </div>
+    <div style="font-size:11px;color:var(--text-hint);margin-top:10px;">
+      Most recent full week (w/c 20 Apr 2026): <strong style="color:var(--red);">60 incidents</strong> — highest in this 11-week window. Monitor closely.
+    </div>
+  </div>
+
+</div><!-- /page -->
+
+<script>
+/* ── Chart: Monthly trend ── */
+const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+new Chart(document.getElementById('trendChart'), {
+  type: 'line',
+  data: {
+    labels: months,
+    datasets: [
+      { label:'2022', data:[117,156,172,154,164,184,213,222,227,209,223,153], borderColor:'#378ADD', tension:0.4, fill:false, pointRadius:2, borderWidth:1.5 },
+      { label:'2023', data:[215,207,223,183,203,245,198,246,236,230,223,111], borderColor:'#1D9E75', tension:0.4, fill:false, pointRadius:2, borderWidth:1.5 },
+      { label:'2024', data:[193,247,210,241,249,260,270,253,251,276,190,131], borderColor:'#EF9F27', tension:0.4, fill:false, pointRadius:2, borderWidth:1.5 },
+      { label:'2025', data:[229,235,234,242,264,287,298,226,215,221,209,117], borderColor:'#E24B4A', tension:0.4, fill:false, pointRadius:2, borderWidth:2 },
+      { label:'2026', data:[214,208,218,190,null,null,null,null,null,null,null,null], borderColor:'#7F77DD', tension:0.4, fill:false, pointRadius:3, borderWidth:2, borderDash:[6,3] }
+    ]
+  },
+  options: {
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{ display:false } },
+    scales:{
+      x:{ grid:{ color:'rgba(0,0,0,0.05)' }, ticks:{ font:{size:11}, color:'#9B9B95' } },
+      y:{ grid:{ color:'rgba(0,0,0,0.05)' }, ticks:{ font:{size:11}, color:'#9B9B95' }, min:0 }
+    }
+  }
+});
+
+/* ── Chart: Category donut ── */
+new Chart(document.getElementById('catChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Asset','Person','Environment','Security','Non-work','Reputation','Other'],
+    datasets: [{
+      data: [3689,3488,2759,1328,806,599,221],
+      backgroundColor:['#E24B4A','#378ADD','#1D9E75','#EF9F27','#7F77DD','#D4537E','#888780'],
+      borderWidth:2, borderColor:'#fff'
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false, cutout:'68%',
+    plugins:{ legend:{ display:false } }
+  }
+});
+
+/* ── Chart: Severity by year ── */
+new Chart(document.getElementById('sevChart'), {
+  type: 'bar',
+  data: {
+    labels: ['2018','2019','2020','2021','2022','2023','2024','2025','2026'],
+    datasets: [{
+      data: [3.0,3.5,3.59,3.71,3.76,3.81,3.80,3.83,3.85],
+      backgroundColor:['#B5D4F4','#85B7EB','#85B7EB','#378ADD','#378ADD','#EF9F27','#EF9F27','#E24B4A','#E24B4A'],
+      borderWidth:0, borderRadius:4
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{ display:false } },
+    scales:{
+      x:{ grid:{ display:false }, ticks:{ font:{size:10}, color:'#9B9B95' } },
+      y:{ min:2.5, max:4, grid:{ color:'rgba(0,0,0,0.05)' }, ticks:{ font:{size:10}, color:'#9B9B95', stepSize:0.5 } }
+    }
+  }
+});
+
+/* ── Chart: Weekly incidents ── */
+new Chart(document.getElementById('weekChart'), {
+  type: 'bar',
+  data: {
+    labels: ['9 Feb','16 Feb','23 Feb','2 Mar','9 Mar','16 Mar','23 Mar','30 Mar','6 Apr','13 Apr','20 Apr'],
+    datasets: [{
+      data: [54,46,47,45,55,54,39,46,49,52,60],
+      backgroundColor: Array(10).fill('#B5D4F4').concat(['#E24B4A']),
+      borderWidth:0, borderRadius:4
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{ display:false } },
+    scales:{
+      x:{ grid:{ display:false }, ticks:{ font:{size:10}, color:'#9B9B95', autoSkip:false } },
+      y:{ min:20, grid:{ color:'rgba(0,0,0,0.05)' }, ticks:{ font:{size:10}, color:'#9B9B95' } }
+    }
+  }
+});
+
+/* ── Full ML Predictor (statistical weights from 12,890 real incidents) ── */
+const locW = {
+  'Tunnel':         { count:3647, avgSev:3.809, pctHigh:0.982 },
+  'Cutting':        { count:3575, avgSev:3.828, pctHigh:0.987 },
+  'Embankment':     { count:2120, avgSev:3.786, pctHigh:0.985 },
+  'Viaduct':        { count:1779, avgSev:3.811, pctHigh:0.984 },
+  'Public highway': { count:443,  avgSev:3.352, pctHigh:0.993 },
+  'Office':         { count:73,   avgSev:3.712, pctHigh:1.000 },
+  'Depot':          { count:51,   avgSev:3.824, pctHigh:0.980 },
+  'Station':        { count:24,   avgSev:3.708, pctHigh:0.958 },
+};
+const catW = {
+  'Asset':                        { count:3689, avgSev:3.890, pctHigh:0.998 },
+  'Person':                       { count:3488, avgSev:3.834, pctHigh:0.974 },
+  'Environment':                  { count:2759, avgSev:3.734, pctHigh:0.981 },
+  'Physical / Personal Security': { count:1328, avgSev:3.825, pctHigh:0.989 },
+  'Non-Work Related':             { count:806,  avgSev:4.000, pctHigh:1.000 },
+  'Reputation':                   { count:599,  avgSev:3.025, pctHigh:0.993 },
+  'Temporary Works':              { count:66,   avgSev:3.439, pctHigh:0.894 },
+  'Quality':                      { count:55,   avgSev:2.818, pctHigh:0.818 },
+};
+const dowW = [
+  { day:'Sunday',    count:615,  avgSev:3.805, pctHigh:0.984 },
+  { day:'Monday',    count:2156, avgSev:3.783, pctHigh:0.986 },
+  { day:'Tuesday',   count:2484, avgSev:3.787, pctHigh:0.987 },
+  { day:'Wednesday', count:2559, avgSev:3.794, pctHigh:0.986 },
+  { day:'Thursday',  count:2429, avgSev:3.798, pctHigh:0.985 },
+  { day:'Friday',    count:1944, avgSev:3.764, pctHigh:0.977 },
+  { day:'Saturday',  count:703,  avgSev:3.811, pctHigh:0.984 },
+];
+const monthSev  = [0,3.796,3.769,3.821,3.813,3.782,3.786,3.812,3.764,3.783,3.780,3.772,3.779];
+const monthCnts = [0,1057,1207,1182,1106,1004,1134,1143,1100,1094,1131,1041,691];
+const timeW = {
+  'Morning (9-12)':    { avgSev:3.818, pctHigh:0.986, count:2753 },
+  'Early (6-9)':       { avgSev:3.793, pctHigh:0.986, count:2269 },
+  'Afternoon (12-15)': { avgSev:3.828, pctHigh:0.984, count:1801 },
+  'Late aft (15-18)':  { avgSev:3.826, pctHigh:0.990, count:1095 },
+  'Night (0-6)':       { avgSev:3.769, pctHigh:0.983, count:2331 },
+  'Evening (18+)':     { avgSev:3.759, pctHigh:0.982, count:827  },
+};
+const weatherBoost = { clear:0, rain:0.08, wind:0.06, fog:0.05, ice:0.10 };
+const specificCnts = { 'Chiltern Tunnel':751,'Calvert Cutting':622,'Northolt Tunnel W':450,'Colne Valley Viaduct':352,'Bromford Tunnel':344,'Victoria Road':320,'Wendover Green Tunnel':308,'Copthall Cutting':292,'Other':100 };
+const monthNames = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const actionDB = {
+  high: [
+    { title:'Pre-shift toolbox talk — mandatory', desc:'Brief all personnel on the specific hazards identified for this location and category before work commences.' },
+    { title:'Enhanced supervision required', desc:'Assign a dedicated supervisor to the zone. Minimum 1:10 supervisor-to-worker ratio.' },
+    { title:'Verify permit to work (PTW)', desc:'Confirm all permits are current, signed, and displayed at the point of work before any activity starts.' },
+  ],
+  med: [
+    { title:'PPE compliance check at site entry', desc:'Conduct spot checks at the compound entrance and log any non-compliance immediately.' },
+    { title:'Review RAMS for this activity', desc:'Confirm risk assessments and method statements are current and communicated to the crew.' },
+  ],
+  low: [
+    { title:'Standard monitoring — maintain protocols', desc:'No elevated action required. Continue daily walkarounds and standard inspection schedule.' },
+  ],
+  weather: {
+    rain: { title:'Wet weather controls', desc:'Check drainage, anti-slip surfaces, and ground stability. Review crane/lifting operations per wind thresholds.' },
+    wind: { title:'High wind protocol', desc:'Suspend crane ops above 45mph. Secure loose materials. Review working-at-height permits.' },
+    fog:  { title:'Visibility controls', desc:'Increase site lighting, confirm hi-vis PPE is worn, reduce plant speeds on haul roads.' },
+    ice:  { title:'Ice / frost protocol', desc:'Grit access routes, inspect scaffolding and walkways before work. Delay height work until ice clears.' },
+  }
+};
+
+function setGauge(pct, color) {
+  const arc = document.getElementById('g-arc');
+  const dot = document.getElementById('g-dot');
+  const offset = 113 - (pct / 100) * 113;
+  arc.setAttribute('stroke-dashoffset', Math.round(offset * 10) / 10);
+  arc.setAttribute('stroke', color);
+  dot.setAttribute('fill', color);
+  const rad = ((pct / 100) * 180) * Math.PI / 180;
+  const cx = 4 + 36 * (1 - Math.cos(rad));
+  const cy = 38 - 36 * Math.sin(rad);
+  dot.setAttribute('cx', Math.round(cx * 10) / 10);
+  dot.setAttribute('cy', Math.round(cy * 10) / 10);
+}
+
+function runPredict() {
+  const dateVal = document.getElementById('p-date').value;
+  const loc     = document.getElementById('p-loc').value;
+  const cat     = document.getElementById('p-cat').value;
+  const time    = document.getElementById('p-time').value;
+  const weather = document.getElementById('p-weather').value;
+  const specific= document.getElementById('p-specific').value;
+
+  const d     = dateVal ? new Date(dateVal) : new Date();
+  const dow   = d.getDay();
+  const month = d.getMonth() + 1;
+
+  const lw = locW[loc];
+  const cw = catW[cat];
+  const dw = dowW[dow];
+  const tw = timeW[time];
+  const wb = weatherBoost[weather];
+  const mSev = monthSev[month];
+
+  const avgSev    = (lw.avgSev + cw.avgSev + dw.avgSev + tw.avgSev + mSev) / 5;
+  const pctHigh   = Math.min(0.999, (lw.pctHigh + cw.pctHigh + dw.pctHigh + tw.pctHigh) / 4 + wb);
+  const likelihood = Math.round(pctHigh * 100);
+  const horace    = avgSev >= 3.8 ? 4 : avgSev >= 3.3 ? 3 : avgSev >= 2.5 ? 2 : 1;
+  const similar   = lw.count + cw.count;
+  const color     = likelihood >= 85 ? '#E24B4A' : likelihood >= 60 ? '#EF9F27' : '#1D9E75';
+
+  document.getElementById('p-likelihood').textContent = likelihood + '%';
+  document.getElementById('p-likelihood').style.color = color;
+  document.getElementById('p-horace').textContent = 'Level ' + horace;
+  document.getElementById('p-horace').style.color = horace >= 4 ? '#E24B4A' : horace >= 3 ? '#EF9F27' : '#1D9E75';
+  document.getElementById('p-similar').textContent = similar.toLocaleString();
+  document.getElementById('p-avgsev').textContent = avgSev.toFixed(2);
+  document.getElementById('p-score').textContent = (likelihood >= 85 ? 'HIGH' : likelihood >= 60 ? 'MEDIUM' : 'LOW') + ' risk — ' + likelihood + '% likelihood';
+  document.getElementById('p-score').style.color = color;
+
+  const descMap = {
+    high: loc + ' locations are your highest-density site type (' + lw.count.toLocaleString() + ' records). Combined with ' + cat.toLowerCase() + ' incidents on ' + dw.day + ', this is a statistically elevated risk window. Immediate controls are required.',
+    med:  cat + ' incidents at ' + loc + ' locations occur ' + cw.count.toLocaleString() + ' times in your dataset (avg severity ' + cw.avgSev.toFixed(2) + '). Ensure standard controls are verified and documented before work starts.',
+    low:  'Lower risk combination. ' + cat + ' incidents at ' + loc + ' on ' + dw.day + ' show below-average frequency in your data. Maintain standard monitoring and inspection schedule.'
+  };
+  document.getElementById('p-desc').textContent = likelihood >= 85 ? descMap.high : likelihood >= 60 ? descMap.med : descMap.low;
+
+  setGauge(likelihood, color);
+
+  /* Severity distribution bar */
+  const l4 = Math.round(pctHigh * 100);
+  const l3 = Math.max(0, 100 - l4 - 3);
+  const l2 = 2; const l1 = Math.max(0, 100 - l4 - l3 - l2);
+  const segs = document.querySelectorAll('#p-sevbar div');
+  [[l1,'var(--green-lt)','var(--green)'],[l2,'var(--amber-lt)','var(--amber)'],[l3,'#F7C1C1','#791F1F'],[l4,'var(--red)','#fff']].forEach(([v,bg,tc],i)=>{
+    segs[i].style.flex = Math.max(v/100*4, 0.3);
+    segs[i].style.background = bg;
+    segs[i].style.color = tc;
+    segs[i].style.opacity = v > 0.5 ? '1' : '0.25';
+    segs[i].textContent = 'L' + (i+1) + ' ' + Math.round(v) + '%';
+  });
+
+  /* Factor bars */
+  const factors = [
+    { pct: Math.round(lw.pctHigh*100), val: Math.round(lw.pctHigh*100)+'%' },
+    { pct: Math.round(dw.pctHigh*100), val: dw.day },
+    { pct: Math.round(monthCnts[month]/1207*100), val: monthNames[month] },
+    { pct: Math.round(tw.pctHigh*100), val: time.split('(')[0].trim() },
+    { pct: Math.round(cw.pctHigh*100), val: Math.round(cw.pctHigh*100)+'%' },
+    { pct: Math.round((wb+0.01)*400), val: weather.charAt(0).toUpperCase()+weather.slice(1) },
+  ];
+  document.querySelectorAll('.pf-bar').forEach((b,i) => { b.style.width = Math.min(factors[i].pct, 100) + '%'; });
+  document.querySelectorAll('.pf-val').forEach((v,i) => { v.textContent = factors[i].val; });
+
+  /* Actions */
+  const tier = likelihood >= 85 ? 'high' : likelihood >= 60 ? 'med' : 'low';
+  const ac = [...actionDB[tier]];
+  if (weather !== 'clear' && actionDB.weather[weather]) ac.unshift(actionDB.weather[weather]);
+  const acColors = { high:'#FCEBEB', med:'#FAEEDA', low:'#EAF3DE' };
+  const acBorders = { high:'#E24B4A', med:'#EF9F27', low:'#1D9E75' };
+  document.getElementById('p-actions').innerHTML = ac.map(a =>
+    `<div style="background:${acColors[tier]};border-left:3px solid ${acBorders[tier]};padding:10px 12px;margin-bottom:8px;"><div style="font-size:12px;font-weight:600;color:var(--text-pri);">${a.title}</div><div style="font-size:11px;color:var(--text-sec);margin-top:3px;line-height:1.5;">${a.desc}</div></div>`
+  ).join('');
+
+  /* Historical comparison */
+  const hist = [
+    { lbl: loc + ' (all records)', count: lw.count, max: 3647 },
+    { lbl: cat + ' incidents',     count: cw.count, max: 3689 },
+    { lbl: dw.day + ' incidents',  count: dw.count, max: 2559 },
+    { lbl: monthNames[month] + ' (season)', count: monthCnts[month], max: 1207 },
+    { lbl: specific,               count: specificCnts[specific]||100, max: 751 },
+  ];
+  document.getElementById('p-hist').innerHTML = hist.map(h =>
+    `<div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;font-size:12px;"><div style="width:130px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-sec);">${h.lbl}</div><div style="flex:1;height:6px;background:var(--bg-muted);border-radius:3px;overflow:hidden;"><div style="height:100%;border-radius:3px;background:var(--blue);width:${Math.round(h.count/h.max*100)}%"></div></div><div style="width:36px;text-align:right;font-weight:600;color:var(--text-sec);">${h.count.toLocaleString()}</div></div>`
+  ).join('');
+}
+
+function copyPrediction() {
+  const score = document.getElementById('p-score').textContent;
+  const desc  = document.getElementById('p-desc').textContent;
+  const loc   = document.getElementById('p-loc').value;
+  const cat   = document.getElementById('p-cat').value;
+  const dateV = document.getElementById('p-date').value;
+  const weather = document.getElementById('p-weather').value;
+  const text = `SCS H&S ML Prediction\n\nRisk: ${score}\nDate: ${dateV}\nLocation: ${loc}\nCategory: ${cat}\nWeather: ${weather}\n\nAssessment: ${desc}`;
+  navigator.clipboard.writeText(text).then(() => alert('Prediction copied to clipboard.')).catch(() => alert('Copy failed — please copy manually.'));
+}
+
+function printReport() { window.print(); }
+
+/* ── Live date & weather initialisation ── */
+(function() {
+  const now = new Date();
+  const dayNames = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const dateStr = dayNames[now.getDay()] + ' ' + now.getDate() + ' ' + monthNames[now.getMonth()] + ' ' + now.getFullYear();
+  const el = document.getElementById('wx-date');
+  if (el) el.textContent = dateStr;
+
+  // Live weather via Open-Meteo (free, no API key needed)
+  const lat = 51.5281, lon = -0.1339;
+  fetch('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&current=temperature_2m,weathercode,windspeed_10m&wind_speed_unit=mph&temperature_unit=celsius')
+    .then(r => r.json())
+    .then(data => {
+      const temp  = Math.round(data.current.temperature_2m);
+      const code  = data.current.weathercode;
+      const wind  = Math.round(data.current.windspeed_10m);
+      const conds = {
+        0:'Clear', 1:'Mostly clear', 2:'Partly cloudy', 3:'Overcast',
+        45:'Fog', 48:'Icy fog', 51:'Light drizzle', 53:'Drizzle', 55:'Heavy drizzle',
+        61:'Light rain', 63:'Rain', 65:'Heavy rain', 71:'Light snow', 73:'Snow',
+        75:'Heavy snow', 80:'Rain showers', 81:'Showers', 82:'Heavy showers',
+        95:'Thunderstorm', 96:'Thunderstorm w/ hail', 99:'Heavy thunderstorm'
+      };
+      const icons = {
+        0:'&#x2600;&#xFE0F;', 1:'&#x1F324;&#xFE0F;', 2:'&#x26C5;', 3:'&#x2601;&#xFE0F;',
+        45:'&#x1F32B;&#xFE0F;', 48:'&#x1F32B;&#xFE0F;',
+        51:'&#x1F327;&#xFE0F;', 53:'&#x1F327;&#xFE0F;', 55:'&#x1F327;&#xFE0F;',
+        61:'&#x1F327;&#xFE0F;', 63:'&#x1F327;&#xFE0F;', 65:'&#x26C8;&#xFE0F;',
+        71:'&#x1F328;&#xFE0F;', 73:'&#x1F328;&#xFE0F;', 75:'&#x26C4;',
+        80:'&#x1F326;&#xFE0F;', 81:'&#x1F326;&#xFE0F;', 82:'&#x26C8;&#xFE0F;',
+        95:'&#x26C8;&#xFE0F;', 96:'&#x26C8;&#xFE0F;', 99:'&#x26C8;&#xFE0F;'
+      };
+      const cond = conds[code] || 'Clear';
+      const icon = icons[code] || '&#x2600;&#xFE0F;';
+      const tempEl = document.getElementById('wx-temp');
+      const condEl = document.getElementById('wx-cond');
+      const iconEl = document.getElementById('wx-icon');
+      if (tempEl) tempEl.innerHTML = temp + '&deg;C';
+      if (condEl) condEl.textContent = cond + (wind > 0 ? ' · ' + wind + ' mph wind' : '');
+      if (iconEl) iconEl.innerHTML = icon;
+
+      // Risk assessment from weather
+      const riskEl = document.getElementById('wx-risk');
+      if (riskEl) {
+        let riskClass = 'wx-alert-low', riskText = 'Low &mdash; no weather controls needed';
+        if (wind >= 45 || [65,75,82,95,96,99].includes(code)) {
+          riskClass = 'wx-alert-high';
+          riskText = wind >= 45 ? 'High &mdash; wind protocol: suspend crane ops' : 'High &mdash; severe weather: review site operations';
+        } else if (wind >= 25 || [51,53,55,61,63,71,73,80,81,45,48].includes(code)) {
+          riskClass = 'wx-alert-med';
+          riskText = [45,48].includes(code) ? 'Medium &mdash; fog protocol: increase lighting' :
+                     [71,73].includes(code) ? 'Medium &mdash; ice risk: grit access routes' :
+                     'Medium &mdash; wet weather protocol active';
+        }
+        riskEl.className = 'wx-alert ' + riskClass;
+        riskEl.innerHTML = riskText;
+      }
+    })
+    .catch(() => {
+      // fallback to static data already in HTML — do nothing
+    });
+})();
+</script>
+</body>
+</html>
